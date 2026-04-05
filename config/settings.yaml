@@ -1,0 +1,21 @@
+# BTC Bot Settings
+exchange:
+  name: bybit          # bybit, binance, etc.
+  testnet: true        # true = デモ取引（本番資金を使わない）
+
+trading:
+  symbol: BTC/USDT
+  timeframe: 1h        # 1m, 5m, 15m, 1h, 4h, 1d
+  leverage: 3           # レバレッジ倍率（DD抑制のため低めに設定）
+  position_size_pct: 5  # 資金の何%をポジションに使うか
+
+risk:
+  max_loss_pct: 2.0     # 1トレードの最大損失（資金の%）
+  max_daily_loss_pct: 5.0  # 1日の最大損失（資金の%）
+  max_positions: 1      # 最大同時ポジション数
+
+strategy:
+  name: ma_cross        # 使用する戦略名
+  params:
+    fast_period: 10
+    slow_period: 30
