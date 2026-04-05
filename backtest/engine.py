@@ -27,59 +27,73 @@ class BacktestEngine:
         trades = []
         equity_curve = []
 
+        has_atr_tp_sl = "tp_distance" in df.columns and "sl_distance" in df.columns
+
         for i, (timestamp, row) in enumerate(df.iterrows()):
             signal = row["signal"]
             price = row["close"]
+            high = row["high"]
+            low = row["low"]
 
-            # ポジション保有中 → 反対シグナルで決済
+            # ポジション保有中 → 決済判定
             if position is not None:
-                if (position["side"] == "long" and signal == -1) or \
-                   (position["side"] == "short" and signal == 1):
-                    # 決済
-                    pnl = self._calc_pnl(position, price)
-                    fee = position["size"] * price * self.fee_rate
+                exit_price = None
+                exit_reason = None
+
+                if has_atr_tp_sl and "tp_price" in position:
+                    # ATRベースTP/SL判定（高値/安値で判定）
+                    if position["side"] == "long":
+                        if high >= position["tp_price"]:
+                            exit_price = position["tp_price"]
+                            exit_reason = "TP"
+                        elif low <= position["sl_price"]:
+                            exit_price = position["sl_price"]
+                            exit_reason = "SL"
+                    else:  # short
+                        if low <= position["tp_price"]:
+                            exit_price = position["tp_price"]
+                            exit_reason = "TP"
+                        elif high >= position["sl_price"]:
+                            exit_price = position["sl_price"]
+                            exit_reason = "SL"
+                else:
+                    # 反対シグナルで決済（従来ロジック）
+                    if (position["side"] == "long" and signal == -1) or \
+                       (position["side"] == "short" and signal == 1):
+                        exit_price = price
+                        exit_reason = "signal"
+                    else:
+                        # 最大損失%ストップ
+                        unrealized_pnl = self._calc_pnl(position, price)
+                        loss_pct = abs(unrealized_pnl) / balance * 100
+                        if unrealized_pnl < 0 and loss_pct >= self.max_loss_pct:
+                            exit_price = price
+                            exit_reason = "stop_loss"
+
+                if exit_price is not None:
+                    pnl = self._calc_pnl(position, exit_price)
+                    fee = position["size"] * exit_price * self.fee_rate
                     net_pnl = pnl - fee
                     balance += net_pnl
-
                     trades.append({
                         "entry_time": position["entry_time"],
                         "exit_time": timestamp,
                         "side": position["side"],
                         "entry_price": position["entry_price"],
-                        "exit_price": price,
+                        "exit_price": exit_price,
                         "size": position["size"],
                         "pnl": net_pnl,
                         "balance": balance,
+                        "exit_reason": exit_reason,
                     })
                     position = None
-
-                # ストップロス判定
-                elif position is not None:
-                    unrealized_pnl = self._calc_pnl(position, price)
-                    loss_pct = abs(unrealized_pnl) / balance * 100
-                    if unrealized_pnl < 0 and loss_pct >= self.max_loss_pct:
-                        fee = position["size"] * price * self.fee_rate
-                        net_pnl = unrealized_pnl - fee
-                        balance += net_pnl
-                        trades.append({
-                            "entry_time": position["entry_time"],
-                            "exit_time": timestamp,
-                            "side": position["side"],
-                            "entry_price": position["entry_price"],
-                            "exit_price": price,
-                            "size": position["size"],
-                            "pnl": net_pnl,
-                            "balance": balance,
-                            "exit_reason": "stop_loss",
-                        })
-                        position = None
 
             # ポジションなし → 新規エントリー
             if position is None and signal != 0:
                 size_usd = balance * (self.position_size_pct / 100) * self.leverage
                 size_btc = size_usd / price
                 fee = size_usd * self.fee_rate
-                balance -= fee  # エントリー手数料
+                balance -= fee
 
                 side = "long" if signal == 1 else "short"
                 position = {
@@ -88,6 +102,17 @@ class BacktestEngine:
                     "size": size_btc,
                     "entry_time": timestamp,
                 }
+
+                # ATRベースTP/SL価格を設定
+                if has_atr_tp_sl:
+                    tp_dist = row["tp_distance"]
+                    sl_dist = row["sl_distance"]
+                    if side == "long":
+                        position["tp_price"] = price + tp_dist
+                        position["sl_price"] = price - sl_dist
+                    else:
+                        position["tp_price"] = price - tp_dist
+                        position["sl_price"] = price + sl_dist
 
             equity_curve.append({"timestamp": timestamp, "balance": balance})
 

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BTC Bot - バックテスト結果</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0d1117;
+  color: #c9d1d9;
+  font-family: 'Segoe UI', 'Meiryo', sans-serif;
+  padding: 20px;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+.header h1 {
+  color: #58a6ff;
+  font-size: 24px;
+  margin-bottom: 5px;
+}
+.header .subtitle {
+  color: #8b949e;
+  font-size: 14px;
+}
+
+.card {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+/* サマリーカード */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  margin-bottom: 20px;
+}
+.stat-box {
+  text-align: center;
+  padding: 15px;
+}
+.stat-label {
+  color: #8b949e;
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.stat-value {
+  font-size: 28px;
+  font-weight: bold;
+}
+.stat-value.positive { color: #3fb950; }
+.stat-value.negative { color: #f85149; }
+.stat-value.neutral { color: #58a6ff; }
+
+/* プログレスバー */
+.balance-bar {
+  margin: 15px 20px;
+}
+.balance-label {
+  color: #c9d1d9;
+  font-size: 14px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+.bar-bg {
+  background: #21262d;
+  border-radius: 6px;
+  height: 24px;
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 6px;
+  transition: width 0.5s;
+}
+.bar-fill.positive { background: linear-gradient(90deg, #238636, #3fb950); }
+.bar-fill.negative { background: linear-gradient(90deg, #da3633, #f85149); }
+
+/* 理論値セクション */
+.theory {
+  padding: 10px 20px;
+  color: #58a6ff;
+  font-size: 14px;
+}
+
+/* チャート */
+.chart-container {
+  padding: 10px;
+  height: 300px;
+}
+
+/* トレード一覧 */
+.trades-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.trades-table th {
+  color: #8b949e;
+  font-weight: normal;
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid #30363d;
+}
+.trades-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #21262d;
+}
+.win { color: #3fb950; font-weight: bold; }
+.lose { color: #f85149; font-weight: bold; }
+.side-long { color: #3fb950; }
+.side-short { color: #f85149; }
+
+.card-title {
+  color: #c9d1d9;
+  font-size: 16px;
+  font-weight: bold;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #30363d;
+}
+
+.strategy-tag {
+  display: inline-block;
+  background: #1f6feb33;
+  color: #58a6ff;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  margin-left: 10px;
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1 id="strategyName">BTC Bot</h1>
+  <div class="subtitle" id="periodInfo">読み込み中...</div>
+</div>
+
+<!-- サマリーカード -->
+<div class="card">
+  <div class="summary-grid">
+    <div class="stat-box">
+      <div class="stat-label">損益</div>
+      <div class="stat-value" id="totalPnl">-</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">勝率</div>
+      <div class="stat-value neutral" id="winRate">-</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">取引</div>
+      <div class="stat-value neutral" id="totalTrades">-</div>
+    </div>
+  </div>
+  <div class="summary-grid">
+    <div class="stat-box">
+      <div class="stat-label">平均勝ち</div>
+      <div class="stat-value positive" id="avgWin">-</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">平均負け</div>
+      <div class="stat-value negative" id="avgLoss">-</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label">RR比</div>
+      <div class="stat-value neutral" id="rrRatio">-</div>
+    </div>
+  </div>
+
+  <!-- バランスバー -->
+  <div class="balance-bar">
+    <div class="balance-label" id="balanceLabel">-</div>
+    <div class="bar-bg">
+      <div class="bar-fill" id="balanceBar"></div>
+    </div>
+  </div>
+
+  <!-- 最大DD -->
+  <div class="theory">
+    最大ドローダウン: <strong id="maxDD">-</strong>
+  </div>
+</div>
+
+<!-- エクイティカーブ -->
+<div class="card">
+  <div class="card-title">エクイティカーブ</div>
+  <div class="chart-container">
+    <canvas id="equityChart"></canvas>
+  </div>
+</div>
+
+<!-- トレード一覧 -->
+<div class="card">
+  <div class="card-title">トレード一覧</div>
+  <table class="trades-table">
+    <thead>
+      <tr>
+        <th>結果</th>
+        <th>方向</th>
+        <th>損益</th>
+        <th>エントリー</th>
+        <th>エグジット</th>
+      </tr>
+    </thead>
+    <tbody id="tradesBody"></tbody>
+  </table>
+</div>
+
+<script>
+// バックテスト結果データ（Pythonから書き出される）
+// __BACKTEST_DATA__ はPythonスクリプトで置換される
+const DATA = __BACKTEST_DATA__;
+
+function init() {
+  // サマリー
+  const pnl = DATA.total_pnl;
+  const pnlEl = document.getElementById('totalPnl');
+  pnlEl.textContent = `$${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)}`;
+  pnlEl.className = `stat-value ${pnl >= 0 ? 'positive' : 'negative'}`;
+
+  document.getElementById('winRate').textContent = `${DATA.win_rate.toFixed(1)}%`;
+  document.getElementById('totalTrades').textContent = DATA.total_trades;
+  document.getElementById('avgWin').textContent = `$+${DATA.avg_win.toFixed(2)}`;
+  document.getElementById('avgLoss').textContent = `$${DATA.avg_loss.toFixed(2)}`;
+  document.getElementById('rrRatio').textContent = DATA.rr_ratio.toFixed(2);
+  document.getElementById('maxDD').textContent = `${DATA.max_drawdown_pct.toFixed(2)}%`;
+
+  // 戦略名
+  document.getElementById('strategyName').innerHTML =
+    `${DATA.strategy_name} <span class="strategy-tag">${DATA.timeframe} | ${DATA.leverage}x</span>`;
+  document.getElementById('periodInfo').textContent =
+    `${DATA.period_start} ~ ${DATA.period_end} | 初期資金 $${DATA.initial_balance}`;
+
+  // バランスバー
+  const returnPct = DATA.return_pct;
+  const barWidth = Math.min(Math.abs(returnPct), 100);
+  const bar = document.getElementById('balanceBar');
+  bar.style.width = `${Math.max(barWidth, 2)}%`;
+  bar.className = `bar-fill ${returnPct >= 0 ? 'positive' : 'negative'}`;
+  document.getElementById('balanceLabel').textContent =
+    `$${pnl >= 0 ? '+' : ''}${pnl.toFixed(2)} (資金 $${DATA.final_balance.toFixed(2)}) ${returnPct >= 0 ? '+' : ''}${returnPct.toFixed(1)}%`;
+
+  // エクイティカーブ
+  renderEquityChart();
+
+  // トレード一覧
+  renderTrades();
+}
+
+function renderEquityChart() {
+  const ctx = document.getElementById('equityChart').getContext('2d');
+  const labels = DATA.equity_curve.map(e => e.timestamp);
+  const values = DATA.equity_curve.map(e => e.balance);
+
+  // 間引き（多すぎると重いので）
+  const step = Math.max(1, Math.floor(labels.length / 200));
+  const filteredLabels = labels.filter((_, i) => i % step === 0);
+  const filteredValues = values.filter((_, i) => i % step === 0);
+
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: filteredLabels,
+      datasets: [{
+        data: filteredValues,
+        borderColor: '#58a6ff',
+        backgroundColor: 'rgba(88, 166, 255, 0.1)',
+        fill: true,
+        tension: 0.3,
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => `$${ctx.parsed.y.toFixed(2)}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          display: true,
+          ticks: { color: '#8b949e', maxTicksLimit: 8, font: { size: 10 } },
+          grid: { color: '#21262d' },
+        },
+        y: {
+          ticks: { color: '#8b949e', callback: v => `$${v}` },
+          grid: { color: '#21262d' },
+        }
+      }
+    }
+  });
+}
+
+function renderTrades() {
+  const tbody = document.getElementById('tradesBody');
+  // 新しい順に表示
+  const trades = [...DATA.trades].reverse();
+
+  trades.forEach(t => {
+    const row = document.createElement('tr');
+    const isWin = t.pnl > 0;
+    row.innerHTML = `
+      <td class="${isWin ? 'win' : 'lose'}">${isWin ? 'WIN' : 'LOSE'}</td>
+      <td class="${t.side === 'long' ? 'side-long' : 'side-short'}">${t.side.toUpperCase()}</td>
+      <td class="${isWin ? 'win' : 'lose'}">$${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}</td>
+      <td>${t.entry_time}</td>
+      <td>${t.exit_time}</td>
+    `;
+    tbody.appendChild(row);
+  });
+}
+
+init();
+</script>
+</body>
+</html>
