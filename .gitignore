@@ -20,6 +20,9 @@ env/
 config/secrets.yaml
 .env
 
+# Generated reports
+dashboard/result*.html
+
 # Data files
 data/*.csv
 data/*.json
